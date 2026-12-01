@@ -124,10 +124,10 @@ input,select,textarea{max-width:100%}input[style*="width"]{max-width:100%}
 <nav>
 {% set ep = request.endpoint %}
 <a href="{{ url_for('dashboard') }}" class="{{ 'on' if ep in ('dashboard','branch_view') }}">{{ ic('home') }}الرئيسية</a>
-{% if cu.role in ('admin','laser','beauty') %}<a href="{{ url_for('visit_queue') }}" class="{{ 'on' if ep in ('visit_queue','visit_view') }}">{{ ic('queue') }}{{ 'كل الأقسام الآن' if cu.role=='admin' else 'قائمة الانتظار' }}{% if queue_count %} <span class="badge">{{ queue_count }}</span>{% endif %}</a>{% endif %}
+{% if cu.role=='admin' or room %}<a href="{{ url_for('visit_queue') }}" class="{{ 'on' if ep in ('visit_queue','visit_view') }}">{{ ic('queue') }}{{ 'كل الأقسام الآن' if cu.role=='admin' else 'قائمة الانتظار' }}{% if queue_count %} <span class="badge">{{ queue_count }}</span>{% endif %}</a>{% endif %}
 {% if perm('reception_visits') %}<a href="{{ url_for('visit_new') }}" class="{{ 'on' if ep in ('visit_new','visits_list') }}">{{ ic('reception') }}استقبال زبون</a>{% endif %}
 {% if perm('collect') %}<a href="{{ url_for('reception') }}" class="{{ 'on' if ep in ('reception','receipt') }}">{{ ic('cash') }}{{ 'الاستقبال والتحصيل' if cu.role in ('admin','reception') else 'التحصيل' }}</a>
-{% elif cu.role in ('laser','beauty') %}<a href="{{ url_for('charge_new') }}" class="{{ 'on' if ep=='charge_new' }}">{{ ic('send') }}إرسال مبلغ للاستقبال</a>{% endif %}
+{% elif room %}<a href="{{ url_for('charge_new') }}" class="{{ 'on' if ep=='charge_new' }}">{{ ic('send') }}إرسال مبلغ للاستقبال</a>{% endif %}
 {% if perm('pos') %}<a href="{{ url_for('pos') }}" class="{{ 'on' if ep=='pos' }}">{{ ic('cart') }}بيع المنتجات</a>{% endif %}
 <a href="{{ url_for('appointments') }}" class="{{ 'on' if ep in ('appointments','calendar') }}">{{ ic('calendar') }}المواعيد</a>
 <a href="{{ url_for('plans') }}" class="{{ 'on' if ep in ('plans','plan_new','plan_view') }}">{{ ic('plans') }}الحصص</a>
@@ -603,7 +603,7 @@ TEMPLATES["appointments.html"] = r"""{% extends "base.html" %}{% from "macros.ht
 
 <h3><span class="step">2</span>القسم والخدمة</h3>
 <div class="row">{% if cu.role=='admin' %}<label>الفرع<select name="branch_id" id="brs" onchange="location='?new=1&branch='+this.value">{% for b in all_branches %}<option value="{{ b.id }}" {{ 'selected' if form_branch==b.id }}>{{ b.name }}</option>{% endfor %}</select></label>{% endif %}
-{% if cu.role in ('laser','beauty') %}<input type="hidden" name="dept" value="{{ cu.role }}">{% else %}
+{% if room %}<input type="hidden" name="dept" value="{{ room }}">{% else %}
 <div class="dbtn">{% for k in ('reception','beauty','laser') if k in depts %}<label><input type="radio" name="dept" value="{{ k }}" {{ 'checked' if loop.first }} onchange="flt()"><span>{{ VISIT_TARGETS.get(k, DEPTS[k]) }}</span></label>{% endfor %}</div>{% endif %}</div>
 <div class="row" style="margin-top:8px"><label>الخدمة<select name="service_id" id="srv" onchange="sp()" style="width:100%;max-width:420px"><option value="" data-p="">—</option>
 {% for s in services %}<option value="{{ s.id }}" data-dept="{{ s.dept }}" data-p="{{ '%g'|format(s.price or 0) }}">{{ s.name }}</option>{% endfor %}</select></label>
@@ -687,7 +687,7 @@ TEMPLATES["charge_new.html"] = r"""{% extends "base.html" %}{% from "macros.html
 {{ new_client_box(request.path) }}{% endblock %}"""
 
 TEMPLATES["reception.html"] = r"""{% extends "base.html" %}{% from "macros.html" import branch_filter with context %}{% block body %}
-<h1>{{ page_icon() }}{{ 'الاستقبال والتحصيل' if cu.role in ('admin','reception') else 'التحصيل — ' ~ DEPTS[cu.role] }}</h1>
+<h1>{{ page_icon() }}{{ 'الاستقبال والتحصيل' if cu.role in ('admin','reception') else 'التحصيل — ' ~ DEPTS[room or cu.role] }}</h1>
 {% if cu.role=='admin' %}<div class="card"><form class="row">{{ branch_filter(br) }}<button class="btn light">عرض</button></form></div>{% endif %}
 <div class="row" style="margin-bottom:14px">
 {% if perm('reception_visits') %}<a class="btn gold" href="{{ url_for('visit_new') }}">استقبال زبون وإرساله للعلاج</a>{% endif %}
@@ -1391,7 +1391,7 @@ TEMPLATES["plan_new.html"] = r"""{% extends "base.html" %}{% from "macros.html" 
 <div class="row">{{ client_picker(sel_client, True) }}
 {% if cu.role=='admin' %}<label>الفرع<select name="branch_id" onchange="location='?branch_id='+this.value">{% for b in all_branches %}<option value="{{ b.id }}" {{ 'selected' if br==b.id }}>{{ b.name }}</option>{% endfor %}</select></label>{% else %}<input type="hidden" name="branch_id" value="{{ br }}">{% endif %}
 {% if cu.role in ('admin','reception') %}<label>القسم<select name="dept">{% for k in DEPTS if k in depts %}<option value="{{ k }}" >{{ DEPTS[k] }}</option>{% endfor %}</select></label>{% endif %}
-<label>الخدمة<select name="service_id" id="svc" onchange="fillPkg()" required><option value="">—</option>{% for s in services %}{% if cu.role not in ('laser','beauty') or s.dept==cu.role %}<option value="{{ s.id }}" data-n="{{ s.pkg_sessions or 1 }}" data-i="{{ s.pkg_interval or 0 }}" data-p="{{ s.price or 0 }}" data-t="{{ s.pkg_total or 0 }}" data-pay="{{ s.pkg_pay or 'session' }}" data-d="{{ s.dept }}">{{ s.name }}</option>{% endif %}{% endfor %}</select></label>
+<label>الخدمة<select name="service_id" id="svc" onchange="fillPkg()" required><option value="">—</option>{% for s in services %}{% if not room or s.dept==room %}<option value="{{ s.id }}" data-n="{{ s.pkg_sessions or 1 }}" data-i="{{ s.pkg_interval or 0 }}" data-p="{{ s.price or 0 }}" data-t="{{ s.pkg_total or 0 }}" data-pay="{{ s.pkg_pay or 'session' }}" data-d="{{ s.dept }}">{{ s.name }}</option>{% endif %}{% endfor %}</select></label>
 <label>الغرفة<select name="post_id"><option value="">—</option>{% for p in posts %}<option value="{{ p.id }}">{{ p.name }}</option>{% endfor %}</select></label>
 <label>اسم الخطة<input name="title" placeholder="يُكتب تلقائيًا من الخدمة" style="width:240px"></label></div>
 <h2 style="margin-top:16px">{{ ic('plans') }} الحصص والسعر</h2>
@@ -2381,9 +2381,9 @@ TEMPLATES["tiles.html"] = r"""<div class="tiles noprint">
 <a class="tile" href="{{ url_for('permissions') }}">{{ ic('key') }}الصلاحيات</a>
 {% if not NODE %}<a class="tile" href="{{ url_for('devices') }}">{{ ic('monitor') }}الحواسيب</a>{% endif %}
 {% else %}
-{% if cu.role in ('laser','beauty','reception') %}<a class="tile" href="{{ url_for('visit_queue') }}">{{ ic('face' if cu.role=='beauty' else 'laser' if cu.role=='laser' else 'hijama') }}{{ 'زبوناتي الآن' if cu.role!='reception' else 'قسم العلاج الآن' }}</a>
+{% if room or cu.role=='reception' %}<a class="tile" href="{{ url_for('visit_queue') }}">{{ ic('face' if cu.role=='beauty' else 'laser' if cu.role=='laser' else 'hijama') }}{{ 'زبوناتي الآن' if cu.role in ('laser','beauty') else 'قسم العلاج الآن' }}</a>
 <a class="tile" href="{{ url_for('appts_missed') }}">{{ ic('calendar') }}الحصص الفائتة</a>{% endif %}
-{% if perm('stock_use') and cu.role in ('laser','beauty') %}<a class="tile" href="{{ url_for('stock_use') }}">{{ ic('cream') }}المواد المستعملة</a>{% endif %}
+{% if perm('stock_use') and room %}<a class="tile" href="{{ url_for('stock_use') }}">{{ ic('cream') }}المواد المستعملة</a>{% endif %}
 {% if perm('purchases') %}<a class="tile" href="{{ url_for('purchases') }}">{{ ic('truck') }}المشتريات</a>{% endif %}
 {% if perm('products_edit') %}<a class="tile" href="{{ url_for('stock_manage') }}">{{ ic('products') }}إدارة المخزون</a><a class="tile" href="{{ url_for('stock_opening') }}">{{ ic('products') }}إدخال المخزون الموجود</a>{% endif %}
 {% if perm('cancel_ops') %}<a class="tile" href="{{ url_for('operations') }}">{{ ic('audit') }}إلغاء العمليات</a>{% endif %}

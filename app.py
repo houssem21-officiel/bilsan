@@ -47,7 +47,14 @@ def _secret():
 app.secret_key = _secret()
 
 ROLES = {"admin": "المدير (الحاسوب المركزي)", "reception": "الاستقبال",
-         "laser": "الليزر", "beauty": "التجميل"}
+         "laser": "الليزر", "beauty": "التجميل", "treat": "غرفة المديرة (العلاج)"}
+# الغرف: كل غرفة ترى قسمها فقط. «غرفة المديرة» في فرع ما = قسم العلاج في ذلك الفرع، بلا صندوق ولا أرباح.
+ROOM_DEPT = {"laser": "laser", "beauty": "beauty", "treat": "reception"}
+
+
+def room_dept(u):
+    """القسم الذي تقتصر عليه غرفة العمل (الليزر/التجميل/غرفة المديرة)، وإلا None."""
+    return ROOM_DEPT.get(u["role"]) if u else None
 DEPTS = {"reception": "العلاج", "laser": "الليزر", "beauty": "التجميل"}  # reception = قسم العلاج (الحجامة والرنين والتشخيص...)
 SERVICE_KINDS = {"hijama": "حجامة", "herbs": "أعشاب", "course": "دورات",
                  "laser": "ليزر", "beauty": "تجميل", "other": "أخرى"}
@@ -533,10 +540,10 @@ def service_price(sid):
 # (المفتاح، الاسم، أماكن مفعّلة افتراضيًا). "collect_dept" = الأقسام التي تحصّل في غرفتها
 PERMS = [
     ("reception_visits", "استقبال الزبائن وإرسالهم للعلاج", ("reception",)),
-    ("clients_edit", "تسجيل الزبائن وتعديل معلوماتهم", ("reception", "laser", "beauty")),
-    ("appointments", "إضافة المواعيد وتعديلها وإلغاؤها", ("reception", "laser", "beauty")),
-    ("plans", "خطط الحصص (مواعيد بعدة جلسات)", ("reception", "laser", "beauty")),
-    ("calendar", "جدول الغرف", ("reception", "laser", "beauty")),
+    ("clients_edit", "تسجيل الزبائن وتعديل معلوماتهم", ("reception", "laser", "beauty", "treat")),
+    ("appointments", "إضافة المواعيد وتعديلها وإلغاؤها", ("reception", "laser", "beauty", "treat")),
+    ("plans", "خطط الحصص (مواعيد بعدة جلسات)", ("reception", "laser", "beauty", "treat")),
+    ("calendar", "جدول الغرف", ("reception", "laser", "beauty", "treat")),
     ("collect", "تحصيل الأموال", ("reception", "collect_dept")),
     ("direct_payment", "الدفع المباشر", ("reception", "collect_dept")),
     ("debts", "الديون (تسجيل وتسديد)", ("reception", "collect_dept")),
@@ -550,10 +557,10 @@ PERMS = [
     ("cost_prices", "إدخال أسعار الشراء ورؤيتها (المنتجات والمخزون)", ("reception",)),
     ("purchases", "إدخال فاتورة شراء (استلام سلعة)", ("reception",)),
     ("cancel_ops", "طلب إلغاء العمليات (المديرة توافق)", ("reception",)),
-    ("stock_use", "تسجيل استهلاك المواد (مواد العمل)", ("reception", "laser", "beauty")),
+    ("stock_use", "تسجيل استهلاك المواد (مواد العمل)", ("reception", "laser", "beauty", "treat")),
     ("expenses", "إخراج مبلغ من الصندوق (مصروف)", ()),
-    ("medical", "الملف الطبي وصور قبل/بعد", ("laser", "beauty")),
-    ("consent", "طباعة وثيقة الموافقة", ("reception", "laser", "beauty")),
+    ("medical", "الملف الطبي وصور قبل/بعد", ("laser", "beauty", "treat")),
+    ("consent", "طباعة وثيقة الموافقة", ("reception", "laser", "beauty", "treat")),
 ]
 PERM_LABELS = {k: v for k, v, _ in PERMS}
 # الأقسام/الغرف في حساب الصندوق (من أين جاء المال)
@@ -593,7 +600,7 @@ def aftercare_for(service):
 
 
 PRODUCT_USAGE = {"sale": "للبيع", "use": "للاستعمال (مواد العمل)", "both": "للبيع وللاستعمال"}
-PLACES = {"reception": "الاستقبال", "laser": "غرفة الليزر", "beauty": "غرفة التجميل"}
+PLACES = {"reception": "الاستقبال", "laser": "غرفة الليزر", "beauty": "غرفة التجميل", "treat": "غرفة المديرة"}
 
 
 def default_perm(branch_id, role, perm):
@@ -675,7 +682,7 @@ def all_posts():
 def inject():
     db = get_db()
     return dict(
-        cu=current_user(), ROLES=ROLES, DEPTS=DEPTS, SERVICE_KINDS=SERVICE_KINDS,
+        cu=current_user(), room=room_dept(current_user()), ROLES=ROLES, DEPTS=DEPTS, SERVICE_KINDS=SERVICE_KINDS,
         PAY_KINDS=PAY_KINDS, ATT_STATUS=ATT_STATUS, GRANT_KINDS=GRANT_KINDS, PAY_TYPES=PAY_TYPES, PLAN_STATUS=PLAN_STATUS, COURSE_STATUS=COURSE_STATUS, PURCHASE_STATUS=PURCHASE_STATUS, EXPENSE_CATS=EXPENSE_CATS, TRAINEE_STATUS=TRAINEE_STATUS, VISIT_STATUS=VISIT_STATUS, VISIT_TARGETS=VISIT_TARGETS,
         queue_count=queue_count() if current_user() else 0, posts_for=posts_for, METHODS=METHODS, APPT_STATUS=APPT_STATUS,
         center=setting("center_name"), cur=setting("currency"),
@@ -864,7 +871,7 @@ def dashboard():
                                waiting=db.execute("SELECT COUNT(*) FROM visits WHERE status IN ('waiting','treating') AND substr(created_at,1,10)>=?",
                                               (center_today().isoformat(),)).fetchone()[0])
     b = u["branch_id"]
-    dept = u["role"] if u["role"] in ("laser", "beauty") else None
+    dept = room_dept(u) or None
     q = """SELECT a.*, c.name AS client, c.phone, s.name AS service, s.price AS sprice, b.name AS branch,
            po.name AS room, pl.title AS plan_title, (SELECT COUNT(*) FROM appointments x WHERE x.plan_id=a.plan_id) AS plan_n FROM appointments a
            JOIN clients c ON c.id=a.client_id LEFT JOIN services s ON s.id=a.service_id
@@ -1195,7 +1202,7 @@ def appt_quick():
     u = current_user()
     f = request.form
     br = u["branch_id"] or int(f.get("branch_id") or work_branch())
-    dept = u["role"] if u["role"] in ("laser", "beauty") else f.get("dept")
+    dept = room_dept(u) or f.get("dept")
     if dept not in branch_depts(br):
         flash("اختر القسم", "err")
         return redirect(url_for("appointments"))
@@ -1276,8 +1283,8 @@ def appointments():
         need("appointments")
         br = u["branch_id"] or int(request.form.get("branch_id") or work_branch())
         dept = request.form.get("dept")
-        if u["role"] in ("laser", "beauty"):
-            dept = u["role"]
+        if room_dept(u):
+            dept = room_dept(u)
         if dept not in branch_depts(br):
             flash("هذا القسم غير موجود في هذا الفرع", "err")
             return redirect(url_for("appointments"))
@@ -1303,7 +1310,7 @@ def appointments():
     d = request.args.get("date") or center_today().isoformat()
     rng = request.args.get("range", "day")
     br = scope_branch()
-    dept = request.args.get("dept") or (u["role"] if u["role"] in ("laser", "beauty") else "")
+    dept = request.args.get("dept") or (room_dept(u) or "")
     q = """SELECT a.*, c.name AS client, c.phone, s.name AS service, s.price AS sprice, b.name AS branch,
            po.name AS room, pl.title AS plan_title, (SELECT COUNT(*) FROM appointments x WHERE x.plan_id=a.plan_id) AS plan_n
            FROM appointments a JOIN clients c ON c.id=a.client_id LEFT JOIN services s ON s.id=a.service_id
@@ -1463,9 +1470,9 @@ def appts_missed():
     if br:
         q += " AND a.branch_id=?"
         args.append(br)
-    if u["role"] in ("laser", "beauty"):
+    if room_dept(u):
         q += " AND a.dept=?"
-        args.append(u["role"])
+        args.append(room_dept(u))
     rows = db.execute(q + " ORDER BY a.start_at DESC", args).fetchall()
     return render_template("appts_missed.html", rows=rows, br=br)
 
@@ -1564,7 +1571,7 @@ def charge_new():
         if price_locked(u):
             q_ = max(1, fnum(request.form.get("qty"), 1))
             amount = service_price(request.form.get("service_id")) * q_
-        dept = u["role"] if u["role"] in ("laser", "beauty") else request.form.get("dept", "reception")
+        dept = room_dept(u) or request.form.get("dept", "reception")
         if amount <= 0:
             flash("أدخل مبلغًا صحيحًا", "err")
         else:
@@ -1580,7 +1587,7 @@ def charge_new():
             db.commit()
             flash("تم إرسال المبلغ إلى الاستقبال", "ok")
             return redirect(url_for("dashboard"))
-    dept = u["role"] if u["role"] in ("laser", "beauty") else None
+    dept = room_dept(u) or None
     sel_client = None
     if request.args.get("client_id"):
         sel_client = db.execute("SELECT id,name,phone FROM clients WHERE id=?",
@@ -1592,7 +1599,7 @@ def charge_new():
 def make_payment(db, branch_id, client_id, amount, method, kind, desc, uid, dept=None):
     if dept is None:
         r = current_user()
-        dept = r["role"] if r and r["role"] in ("laser", "beauty") else "reception"
+        dept = room_dept(r) or "reception"
     cur = db.execute("""INSERT INTO payments(branch_id,client_id,amount,method,kind,description,
         received_by,created_at,dept) VALUES(?,?,?,?,?,?,?,?,?)""",
                      (branch_id, client_id, amount, method, kind, desc, uid, now_str(), dept))
@@ -1611,9 +1618,9 @@ def reception():
            FROM charges ch LEFT JOIN clients c ON c.id=ch.client_id JOIN branches b ON b.id=ch.branch_id
            LEFT JOIN users us ON us.id=ch.created_by WHERE ch.status='pending'"""
     args = []
-    if current_user()["role"] in ("laser", "beauty"):
+    if room_dept(current_user()):
         q += " AND ch.dept=?"
-        args.append(current_user()["role"])
+        args.append(room_dept(current_user()))
     if br:
         q += " AND ch.branch_id=?"
         args.append(br)
@@ -1641,9 +1648,9 @@ def reception():
     if br:
         qv += " AND v.branch_id=?"
         av.append(br)
-    if current_user()["role"] in ("laser", "beauty"):
-        qv += " AND v.target=?"  # لا تظهر زبائن المديرة في غرفة التجميل/الليزر
-        av.append(current_user()["role"])
+    if room_dept(current_user()):
+        qv += " AND v.target=?"  # كل غرفة ترى زبائن قسمها فقط
+        av.append(room_dept(current_user()))
     allv = db.execute(qv + " ORDER BY v.id", av).fetchall()
     open_visits = [v for v in allv if v["created_at"][:10] >= today or show_old]
     old_visits = sum(1 for v in allv if v["created_at"][:10] < today)
@@ -1687,7 +1694,7 @@ def check_charge_access(ch, u):
         return
     if ch["branch_id"] != u["branch_id"]:
         abort(403)
-    if u["role"] in ("laser", "beauty") and (ch["dept"] != u["role"] or not can_collect(u)):
+    if room_dept(u) and (ch["dept"] != room_dept(u) or not can_collect(u)):
         abort(403)
 
 
@@ -1743,9 +1750,9 @@ def debts():
     if br:
         q += " AND ch.branch_id=?"
         args.append(br)
-    if u["role"] in ("laser", "beauty"):
+    if room_dept(u):
         q += " AND ch.dept=?"
-        args.append(u["role"])
+        args.append(room_dept(u))
     if request.args.get("client_id"):
         q += " AND ch.client_id=?"
         args.append(request.args["client_id"])
@@ -1800,7 +1807,7 @@ def payment_new():
     if request.args.get("client_id"):
         sel_client = db.execute("SELECT id,name,phone FROM clients WHERE id=?",
                                 (request.args["client_id"],)).fetchone()
-    dept_ = u["role"] if u["role"] in ("laser", "beauty") else "reception"
+    dept_ = room_dept(u) or "reception"
     return render_template("payment_new.html", services=services_for(br, dept_), br=br,
                            sel_client=sel_client)
 
@@ -2117,7 +2124,7 @@ def appt_edit(aid):
     if request.method == "POST":
         f = request.form
         dept = f.get("dept") if f.get("dept") in branch_depts(a["branch_id"]) else a["dept"]
-        if u["role"] in ("laser", "beauty"):
+        if room_dept(u):
             dept = a["dept"]
         at = f"{f.get('date')} {f.get('time') or '09:00'}" if f.get("date") else a["start_at"]
         price = a["price"]
@@ -2566,7 +2573,7 @@ def stock_use():
     admin = u["role"] == "admin"
     br = (int(request.values.get("branch")) if admin and (request.values.get("branch") or "").isdigit()
           else (scope_branch() or u["branch_id"]) if admin else u["branch_id"]) or 1
-    default_room = u["role"] if u["role"] in ("laser", "beauty") else ("director" if admin else "hijama")
+    default_room = {"laser": "laser", "beauty": "beauty", "treat": "director"}.get(u["role"]) or ("director" if admin else "hijama")
     if request.method == "POST":
         room = request.form.get("room") if request.form.get("room") in USE_ROOMS else default_room
         n = 0
@@ -3174,8 +3181,8 @@ def queue_target():
     u = current_user()
     if u["role"] == "admin":
         return "all", scope_branch()  # المديرة تشوف كل الغرف في كل الفروع
-    if u["role"] in ("laser", "beauty"):
-        return u["role"], u["branch_id"]
+    if room_dept(u):
+        return room_dept(u), u["branch_id"]
     if u["role"] == "reception":
         return "reception", u["branch_id"]
     return None, None
@@ -3360,9 +3367,9 @@ def visits_list():
     if br:
         q += " AND v.branch_id=?"
         args.append(br)
-    if current_user()["role"] in ("laser", "beauty"):
+    if room_dept(current_user()):
         q += " AND v.target=?"
-        args.append(current_user()["role"])
+        args.append(room_dept(current_user()))
     rows = db.execute(q + " ORDER BY v.id DESC", args).fetchall()
     return render_template("visits.html", rows=rows, d=d, br=br)
 
@@ -3373,10 +3380,10 @@ def visit_view(vid):
     db = get_db()
     u = current_user()
     v, items, total = visit_data(vid)
-    if u["role"] in ("laser", "beauty") and v["target"] != u["role"]:
+    if room_dept(u) and v["target"] != room_dept(u):
         abort(403)  # غرفة الليزر/التجميل لا ترى زبائن المديرة ولا الأقسام الأخرى
     tgt, _ = queue_target()
-    can_treat = u["role"] == "admin" or (u["role"] in ("laser", "beauty", "reception") and v["target"] == u["role"])
+    can_treat = u["role"] == "admin" or (room_dept(u) or u["role"]) == v["target"]
     can_edit = v["status"] in ("waiting", "treating") and (can_treat or u["role"] in ("admin", "reception"))
     if request.method == "POST":
         act = request.form.get("action")
@@ -4880,7 +4887,7 @@ def visit_aftercare(vid):
     db = get_db()
     v, items, total = visit_data(vid)
     u = current_user()
-    if u["role"] in ("laser", "beauty") and v["target"] != u["role"]:
+    if room_dept(u) and v["target"] != room_dept(u):
         abort(403)
     sids = [i["service_id"] for i in items if i["service_id"]]
     if v["appointment_id"]:
@@ -5220,6 +5227,8 @@ def permissions():
     data = []
     for br in db.execute("SELECT * FROM branches WHERE active=1 ORDER BY id").fetchall():
         places = ["reception"] + [k for k in branch_depts(br["id"]) if k in ("laser", "beauty")]
+        if db.execute("SELECT 1 FROM users WHERE branch_id=? AND role='treat' AND active=1", (br["id"],)).fetchone():
+            places.append("treat")
         staff = {r["role"]: r["n"] for r in db.execute(
             "SELECT role, COUNT(*) n FROM users WHERE branch_id=? AND active=1 GROUP BY role", (br["id"],))}
         devs = {}
@@ -5505,7 +5514,7 @@ def check_plan_access(p):
     u = current_user()
     if u["role"] != "admin" and p["branch_id"] != u["branch_id"]:
         abort(403)
-    if u["role"] in ("laser", "beauty") and p["dept"] != u["role"]:
+    if room_dept(u) and p["dept"] != room_dept(u):
         abort(403)
 
 
@@ -5534,9 +5543,9 @@ def plans():
     if br:
         q += " AND pl.branch_id=?"
         args.append(br)
-    if u["role"] in ("laser", "beauty"):
+    if room_dept(u):
         q += " AND pl.dept=?"
-        args.append(u["role"])
+        args.append(room_dept(u))
     status = request.args.get("status", "active")
     if status in PLAN_STATUS:
         q += " AND pl.status=?"
@@ -5557,7 +5566,7 @@ def plan_new():
     br = u["branch_id"] or int(request.values.get("branch_id") or work_branch())
     if request.method == "POST":
         f = request.form
-        dept = u["role"] if u["role"] in ("laser", "beauty") else f.get("dept")
+        dept = room_dept(u) or f.get("dept")
         if dept not in branch_depts(br):
             flash("هذا القسم غير موجود في هذا الفرع", "err")
             return redirect(url_for("plan_new"))
@@ -6280,15 +6289,15 @@ def calendar():
         LEFT JOIN plans pl ON pl.id=a.plan_id
         WHERE a.branch_id=? AND substr(a.start_at,1,10) BETWEEN ? AND ? AND a.status<>'cancelled'"""
     args = [br, days[0].isoformat(), days[-1].isoformat()]
-    if u["role"] in ("laser", "beauty"):
+    if room_dept(u):
         q += " AND a.dept=?"
-        args.append(u["role"])
+        args.append(room_dept(u))
     grid = {}
     for a in db.execute(q + " ORDER BY a.start_at", args).fetchall():
         grid.setdefault((a["post_id"], a["start_at"][:10]), []).append(a)
     used = {k[0] for k in grid}
-    if u["role"] in ("laser", "beauty"):
-        rooms = [r for r in rooms if r["id"] in used or (r["id"] and dict(r).get("dept") == u["role"])]
+    if room_dept(u):
+        rooms = [r for r in rooms if r["id"] in used or (r["id"] and dict(r).get("dept") == room_dept(u))]
     return render_template("calendar.html", days=days, rooms=rooms, grid=grid, br=br,
                            prev=(start - timedelta(days=7)).isoformat(), next=(start + timedelta(days=7)).isoformat())
 
@@ -6582,10 +6591,10 @@ def devices():
             br, role = request.form.get("branch_id", ""), request.form.get("role")
             pw = request.form.get("password", "").strip()
             name = request.form.get("full_name", "").strip()
-            if not br.isdigit() or role not in DEPTS or len(pw) < 4 or not name:
+            if not br.isdigit() or role not in PLACES or len(pw) < 4 or not name:
                 flash("أكمل الاسم والفرع والمكان، وكلمة سر من 4 أحرف أو أكثر", "err")
                 return redirect(url_for("devices"))
-            if role != "reception" and role not in branch_depts(int(br)):
+            if role in ("laser", "beauty") and role not in branch_depts(int(br)):
                 flash("هذا المكان غير موجود في الفرع المختار", "err")
                 return redirect(url_for("devices"))
             slot = max(100, db.execute("SELECT COALESCE(MAX(slot),0) FROM users").fetchone()[0]) + 1
@@ -6815,7 +6824,8 @@ details{margin-top:10px;color:#555;font-size:13px}</style></head><body><div clas
 {% else %}<p>اطلب من المديرة <b>رمز الربط</b> (6 أرقام) من صفحة «الحواسيب».</p>
 {% if err %}<p class="err">{{ err }}</p>{% endif %}
 <form method="post"><input class="code" name="code" inputmode="numeric" maxlength="6" placeholder="------" required autofocus>
-<details><summary>عنوان الحاسوب المركزي</summary><input name="central" value="{{ central }}" dir="ltr"></details>
+<details open><summary>عنوان الحاسوب المركزي</summary><input name="central" value="{{ central }}" dir="ltr">
+<div style="font-size:12px">في فرع آخر (عبر Tailscale) اكتب عنوان حاسوب المديرة، مثلًا: 100.85.134.73</div></details>
 <button>ربط</button></form>{% endif %}</div></body></html>"""
 
 
@@ -6846,6 +6856,10 @@ if PAIR_MODE:
         def render_template_string(src, **kw):  # بدون سياق البرنامج (القاعدة لم تُنشأ بعد)
             return Template(src, autoescape=True).render(**kw)
         central = (request.form.get("central") or DEFAULT_CENTRAL).strip().rstrip("/")
+        if "://" not in central:  # يكفي كتابة 100.85.134.73 أو 100.85.134.73:5000
+            central = "http://" + central
+        if central.count(":") < 2:
+            central += ":5000"
         if request.method == "POST":
             try:
                 body = json.dumps({"code": request.form.get("code", "").strip()}).encode()
