@@ -1,0 +1,62 @@
+**********************
+PowerShell transcript start
+Start time: 20261203143659
+Username: runnervmoglh7\runneradmin
+RunAs User: runnervmoglh7\runneradmin
+Configuration Name: 
+Machine: runnervmoglh7 (Microsoft Windows NT 10.0.20348.0)
+Host Application: C:\Program Files\PowerShell\7\pwsh.dll -command . 'D:\a\_temp\f44517ca-5382-41f9-887a-f2544247b00a.ps1'
+Process ID: 6316
+PSVersion: 7.6.10
+PSEdition: Core
+GitCommitId: 7.6.10
+OS: Microsoft Windows 10.0.20348
+Platform: Win32NT
+PSCompatibleVersions: 1.0, 2.0, 3.0, 4.0, 5.0, 5.1, 6.0, 7.0
+PSRemotingProtocolVersion: 2.4
+SerializationVersion: 1.1.0.1
+WSManStackVersion: 3.0
+**********************
+Transcript started, output file is build-log.txt
+== Bilsan 24.1
+
+
+
+
+translations: D:\a\bilsan\bilsan\dist\Bilsan\_internal\i18n_dict.json
+smoke test OK
+  وضع الحاسوب الفرعي: يتزامن مع http://127.0.0.1:5000
+
+  مركز الطب البديل بيلسان
+  البرنامج يعمل على: http://localhost:5001
+
+تحديث البرنامج إلى 99.0
+  وضع الحاسوب الفرعي: يتزامن مع http://127.0.0.1:5000
+
+  مركز الطب البديل بيلسان
+  البرنامج يعمل على: http://localhost:5001
+
+ok
+auto-update test OK
+
+
+
+
+
+
+
+
+Name                            Length
+----                            ------
+Bilsan-Central.exe            39633646
+Bilsan-Harrouch-Beauty.exe    17885279
+Bilsan-Harrouch-Reception.exe 17885281
+Bilsan-Setup.exe              17884953
+Bilsan-Skikda-Beauty.exe      17885279
+Bilsan-Skikda-Laser.exe       17885278
+Bilsan-Skikda-Reception.exe   17885279
+
+**********************
+PowerShell transcript end
+End time: 20261203143900
+**********************
