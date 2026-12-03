@@ -164,6 +164,7 @@ CREATE TABLE IF NOT EXISTS sms_log(id INTEGER PRIMARY KEY, appointment_id INTEGE
 """
 
 DEFAULT_SETTINGS = {
+    "manual_price_depts": "laser",
     "center_name": "مركز الطب البديل بيلسان",
     "currency": "دج",
     "sms_enabled": "0",
@@ -414,6 +415,12 @@ def init_db():
             not con.execute("SELECT 1 FROM settings WHERE key='catalog_v3'").fetchone():
         catalog.apply_catalog(con)  # النسخة 23.4: الرنين الحيوي والتشخيص الكمي
         con.execute("INSERT INTO settings(key,value) VALUES('catalog_v3','1')")
+    if not sync.NODE and not os.environ.get("BILSAN_NO_CATALOG") and \
+            not con.execute("SELECT 1 FROM settings WHERE key='catalog_v4'").fetchone():
+        # النسخة 24.1: مناطق الليزر في الفرعين، وسعرها يدوي
+        con.execute("UPDATE services SET branch_id=NULL WHERE dept='laser' AND name='إزالة الشعر بالليزر (حسب المنطقة)'")
+        catalog.apply_catalog(con)
+        con.execute("INSERT INTO settings(key,value) VALUES('catalog_v4','1')")
     if not sync.NODE and not con.execute("SELECT 1 FROM posts").fetchone():
         names = {"reception": ["الاستقبال", "غرفة الحجامة"], "laser": ["غرفة الليزر"], "beauty": ["غرفة التجميل"]}
         for d in con.execute("SELECT * FROM departments ORDER BY branch_id, id").fetchall():
@@ -525,10 +532,23 @@ def branch_depts(branch_id):
     return [r["kind"] for r in rows]
 
 
-def price_locked(u=None):
-    """الأسعار تُعدَّل من المديرة فقط: العمال يستعملون أسعار القائمة كما هي."""
+def manual_depts():
+    """الأقسام التي يُكتب فيها السعر يدويًا عند كل خدمة (الليزر: حسب المنطقة)."""
+    return [x for x in (setting("manual_price_depts") or "").split(",") if x]
+
+
+def price_locked(u=None, dept=None):
+    """الأسعار تُعدَّل من المديرة فقط: العمال يستعملون أسعار القائمة كما هي،
+    إلا في الأقسام ذات السعر اليدوي (الليزر)."""
     u = u or current_user()
+    if dept and dept in manual_depts():
+        return False
     return bool(u) and u["role"] != "admin" and setting("staff_can_edit_prices") != "1"
+
+
+def svc_dept(sid):
+    r = get_db().execute("SELECT dept FROM services WHERE id=?", (sid,)).fetchone() if sid else None
+    return r["dept"] if r else None
 
 
 def service_price(sid):
@@ -691,7 +711,7 @@ def inject():
         view_branch=session.get("view_branch"),
         alerts_count=len(stock_alerts(scope_branch())) if current_user() else 0,
         branch_name=branch_name,
-        NODE=sync.NODE, perm=has_perm, LANGS=i18n.LANGS, cur_lang=current_lang(), bk=backup_status() if (current_user() and current_user()["role"] == "admin") else None, PLACES=PLACES, SECTIONS=SECTIONS, napprovals=pending_approvals(get_db()) if (current_user() and current_user()["role"] == "admin" and not sync.NODE) else 0, USE_ROOMS=USE_ROOMS, PRODUCT_USAGE=PRODUCT_USAGE, SKIN_TYPES=SKIN_TYPES, PHOTOTYPES=PHOTOTYPES, SKIN_CONCERNS=SKIN_CONCERNS, SKIN_CONTRA=SKIN_CONTRA, TREAT_AREAS=TREAT_AREAS, SKIN_REACTIONS=SKIN_REACTIONS, locked=price_locked() if current_user() else False, can_collect=can_collect() if current_user() else False, node_status=node_status() if sync.NODE else None,
+        NODE=sync.NODE, perm=has_perm, LANGS=i18n.LANGS, cur_lang=current_lang(), bk=backup_status() if (current_user() and current_user()["role"] == "admin") else None, PLACES=PLACES, SECTIONS=SECTIONS, napprovals=pending_approvals(get_db()) if (current_user() and current_user()["role"] == "admin" and not sync.NODE) else 0, USE_ROOMS=USE_ROOMS, PRODUCT_USAGE=PRODUCT_USAGE, SKIN_TYPES=SKIN_TYPES, PHOTOTYPES=PHOTOTYPES, SKIN_CONCERNS=SKIN_CONCERNS, SKIN_CONTRA=SKIN_CONTRA, TREAT_AREAS=TREAT_AREAS, SKIN_REACTIONS=SKIN_REACTIONS, locked=price_locked() if current_user() else False, MANUAL_DEPTS=manual_depts() if current_user() else [], can_collect=can_collect() if current_user() else False, node_status=node_status() if sync.NODE else None,
     )
 
 
@@ -1226,16 +1246,18 @@ def appt_quick():
     rows = [(d, ts[i] if i < len(ts) else "", ps[i] if i < len(ps) else "") for i, d in enumerate(ds)]
     rows = [r for r in rows if r[0]] or [("", "", "")]
     post = f.get("post_id") or None
-    locked = price_locked(u)
+    locked = price_locked(u, dept)
     list_price = (srow["price"] or 0) if srow else 0
     if len(rows) == 1 and not f.get("multi"):
         d, t, _ = rows[0]
         if not d:
             flash("اختر التاريخ", "err")
             return redirect(url_for("appointments"))
-        db.execute("""INSERT INTO appointments(client_id,branch_id,dept,service_id,start_at,notes,created_by,created_at,post_id)
-            VALUES(?,?,?,?,?,?,?,?,?)""", (cid, br, dept, srv, f"{d} {t or '09:00'}", f.get("notes", "").strip(),
-                                           u["id"], now_str(), post))
+        _, _, pr1 = rows[0]
+        price1 = None if (locked or not str(pr1).strip()) else fnum(pr1)  # الليزر: السعر يُكتب يدويًا حسب المنطقة
+        db.execute("""INSERT INTO appointments(client_id,branch_id,dept,service_id,start_at,notes,created_by,created_at,post_id,price)
+            VALUES(?,?,?,?,?,?,?,?,?,?)""", (cid, br, dept, srv, f"{d} {t or '09:00'}", f.get("notes", "").strip(),
+                                           u["id"], now_str(), post, price1))
         audit("موعد جديد", f"{d} {t}", br)
         db.commit()
         flash("تم تسجيل الموعد", "ok")
@@ -1532,8 +1554,8 @@ def appt_done(aid):
     if u["role"] != "admin" and a["branch_id"] != u["branch_id"]:
         abort(403)
     amount = fnum(request.form.get("amount"))
-    if price_locked(u):
-        amount = (a["price"] or 0) if a["plan_id"] else service_price(a["service_id"])
+    if price_locked(u, a["dept"]):
+        amount = (a["price"] or 0) if a["plan_id"] else (a["price"] or service_price(a["service_id"]))
     if a["paid"]:
         amount = 0  # الحصة مدفوعة مسبقًا
     db.execute("UPDATE appointments SET status='done' WHERE id=?", (aid,))
@@ -1568,7 +1590,7 @@ def charge_new():
     br = work_branch()
     if request.method == "POST":
         amount = fnum(request.form.get("amount"))
-        if price_locked(u):
+        if price_locked(u, svc_dept(request.form.get("service_id")) or room_dept(u)):
             q_ = max(1, fnum(request.form.get("qty"), 1))
             amount = service_price(request.form.get("service_id")) * q_
         dept = room_dept(u) or request.form.get("dept", "reception")
@@ -1593,7 +1615,7 @@ def charge_new():
         sel_client = db.execute("SELECT id,name,phone FROM clients WHERE id=?",
                                 (request.args["client_id"],)).fetchone()
     return render_template("charge_new.html", services=services_for(br, dept), br=br,
-                           depts=branch_depts(br), sel_client=sel_client)
+                           depts=branch_depts(br), sel_client=sel_client, locked=price_locked(u, dept))
 
 
 def make_payment(db, branch_id, client_id, amount, method, kind, desc, uid, dept=None):
@@ -1789,7 +1811,7 @@ def payment_new():
     br = work_branch()
     if request.method == "POST":
         amount = fnum(request.form.get("amount"))
-        if price_locked(u):
+        if price_locked(u, svc_dept(request.form.get("service_id"))):
             amount = service_price(request.form.get("service_id")) * max(1, fnum(request.form.get("qty"), 1))
         if amount <= 0:
             flash("اختر الخدمة (إن كان سعرها 0 فالمديرة لم تحدده بعد)" if price_locked(u) else "أدخل مبلغًا صحيحًا", "err")
@@ -2128,7 +2150,7 @@ def appt_edit(aid):
             dept = a["dept"]
         at = f"{f.get('date')} {f.get('time') or '09:00'}" if f.get("date") else a["start_at"]
         price = a["price"]
-        if a["plan_id"] and not a["paid"] and not price_locked(u) and f.get("price", "").strip() != "":
+        if a["plan_id"] and not a["paid"] and not price_locked(u, dept) and f.get("price", "").strip() != "":
             price = fnum(f.get("price"))
         db.execute("""UPDATE appointments SET dept=?, service_id=?, start_at=?, post_id=?, notes=?, price=? WHERE id=?""",
                    (dept, f.get("service_id") or None, at, f.get("post_id") or None, f.get("notes", "").strip(), price, aid))
@@ -2141,7 +2163,7 @@ def appt_edit(aid):
         db.commit()
         flash("تم تصحيح الموعد", "ok")
         return redirect(url_for("appointments", date=(at or "")[:10] or None))
-    return render_template("appt_edit.html", a=a, depts=branch_depts(a["branch_id"]),
+    return render_template("appt_edit.html", a=a, depts=branch_depts(a["branch_id"]), locked=price_locked(u, a["dept"]),
                            services=services_for(a["branch_id"]), posts=posts_for(a["branch_id"]), slots=WORK_SLOTS)
 
 
@@ -3250,7 +3272,7 @@ def add_visit_item(db, v, f, stage):
     kind = f.get("kind", "service")
     qty = fnum(f.get("qty"), 1) or 1
     price = f.get("price", "").strip()
-    if price_locked():
+    if price_locked(None, v["target"] if kind != "product" else None):
         price = ""  # سعر القائمة فقط
         if kind not in ("service", "product"):
             return False
@@ -3479,6 +3501,7 @@ def visit_view(vid):
         WHERE n.client_id=? ORDER BY n.id DESC LIMIT 8""", (v["client_id"],)).fetchall() if has_perm("medical") else []
     mats_list = work_materials(db, v["branch_id"])
     return render_template("visit_view.html", v=v, items=items, total=total, services=services_for(v["branch_id"]),
+                           locked=price_locked(u, v["target"]),
                            vnotes=vnotes, eco=session_economics(db, v, items), mats_list=mats_list,
                            mats_default=visit_default_mats(db, v, items),
                            skin=skin_card(db, v["client_id"]) if has_perm("medical") else None,
@@ -5649,11 +5672,11 @@ def plan_view(pid):
         f = request.form
         act = f.get("action")
         need("collect" if act == "pay" else "plans")
-        if price_locked(u) and act in ("distribute",):
+        if price_locked(u, p["dept"]) and act in ("distribute",):
             abort(403)
         if act == "plan":
             mode = "total" if f.get("price_mode") == "total" else "session"
-            if price_locked(u):
+            if price_locked(u, p["dept"]):
                 mode, f = p["price_mode"], f.copy()
                 f["total_price"] = str(p["total_price"])
             db.execute("UPDATE plans SET title=?, total_price=?, price_mode=?, notes=?, status=?, post_id=? WHERE id=?",
@@ -5679,7 +5702,7 @@ def plan_view(pid):
         elif act == "add":
             k = max(1, min(50, int(fnum(f.get("count"), 1))))
             price = fnum(f.get("price"), sessions[-1]["price"] if sessions else 0)
-            if price_locked(u):
+            if price_locked(u, p["dept"]):
                 price = (sessions[-1]["price"] if sessions else 0) or service_price(p["service_id"])
             last = max([x["session_no"] or 0 for x in sessions] or [0])
             for i in range(k):
@@ -5696,7 +5719,7 @@ def plan_view(pid):
                 d_, t_ = f.get(f"d_{k}", ""), f.get(f"t_{k}", "")
                 at = f"{d_} {t_ or '09:00'}" if d_ else None
                 stt = f.get(f"s_{k}") if f.get(f"s_{k}") in APPT_STATUS else x["status"]
-                price = x["price"] if (x["paid"] or price_locked(u)) else fnum(f.get(f"p_{k}"), x["price"] or 0)
+                price = x["price"] if (x["paid"] or price_locked(u, p["dept"])) else fnum(f.get(f"p_{k}"), x["price"] or 0)
                 if at != (x["start_at"] or None):
                     db.execute("UPDATE appointments SET sms_sent_at=NULL, morning_sent_at=NULL WHERE id=?", (x["id"],))
                 db.execute("UPDATE appointments SET start_at=?, status=?, price=?, post_id=? WHERE id=?",
@@ -5717,7 +5740,7 @@ def plan_view(pid):
                 flash("حدد الحصص غير المدفوعة التي يدفعها الزبون", "err")
             else:
                 amount = round(sum(x["price"] or 0 for x in chosen), 2)
-                if f.get("amount") and not price_locked(u):
+                if f.get("amount") and not price_locked(u, p["dept"]):
                     amount = fnum(f.get("amount"), amount)
                 nums = "، ".join(str(x["session_no"]) for x in chosen)
                 pay_id = make_payment(db, p["branch_id"], p["client_id"], amount, f.get("method", "cash"), "service",
@@ -5768,7 +5791,8 @@ def plan_view(pid):
             flash(f"تم إرسال {n_} حصة إلى الاستقبال للتحصيل" if n_ else "لا توجد حصص صالحة للإرسال", "ok" if n_ else "err")
         db.commit()
         return redirect(url_for("plan_view", pid=pid))
-    return render_template("plan_view.html", p=p, sessions=sessions, st=st, posts=posts_for(p["branch_id"]))
+    return render_template("plan_view.html", p=p, sessions=sessions, st=st, posts=posts_for(p["branch_id"]),
+                           locked=price_locked(u, p["dept"]))
 
 
 @app.route("/sessions/<int(signed=True):aid>/delete", methods=["POST"])

@@ -402,7 +402,7 @@ TEMPLATES["appt_table.html"] = r"""<table><tr><th>الساعة</th>{% if cu.role
 {% if perm('appointments') and a.start_at and a.start_at < now_hm() %}<a class="btn red sm" href="{{ url_for('appt_reschedule', aid=a.id) }}" title="فات الوقت: موعد جديد">لم تحضر ← موعد جديد</a>{% endif %}
 {% if perm('appointments') %}<form method="post" action="{{ url_for('appt_arrived', aid=a.id) }}" style="display:inline"><button class="btn gold sm" title="تُرسَل إلى الغرفة، وتضيف الغرفة ما طلبته">{{ ic('send') }} وصل الزبون</button></form>{% endif %}
 <form method="post" action="{{ url_for('appt_done', aid=a.id) }}" style="display:inline-flex;gap:4px">
-{% if a.paid %}<input type="hidden" name="amount" value="0">{% else %}<input name="amount" {% if locked %}readonly title="السعر تحدده المديرة"{% endif %} placeholder="المبلغ" style="width:90px" value="{{ ('%g'|format(a.price) if a.price else '') if a.plan_id else ('%g'|format(a.sprice) if a.sprice else '') }}">{% endif %}
+{% if a.paid %}<input type="hidden" name="amount" value="0">{% else %}<input name="amount" {% if locked and a.dept not in MANUAL_DEPTS %}readonly title="السعر تحدده المديرة"{% endif %} placeholder="المبلغ" style="width:90px" value="{{ ('%g'|format(a.price) if a.price else '') if (a.plan_id or a.price) else ('%g'|format(a.sprice) if a.sprice else '') }}">{% endif %}
 <button class="btn sm" title="إنهاء وإرسال المبلغ للاستقبال">تم ✓</button>
 {% if can_collect and not a.paid %}<button class="btn gold sm" name="collect" value="1" title="إنهاء وتحصيل المبلغ هنا">تم + تحصيل</button>{% endif %}</form>
 <form method="post" action="{{ url_for('appt_status', aid=a.id) }}" style="display:inline">
@@ -649,8 +649,10 @@ var tq;var cq=document.getElementById('cq');if(cq)cq.oninput=function(){clearTim
   nw.querySelector('b').textContent=d.items.length?'ليس من هؤلاء؟ تسجيل شخص جديد:':'لا يوجد ملف بهذا الاسم أو الرقم — تسجيل شخص جديد:'})},250)};
 {% if sel_client %}pick({id:'{{ sel_client.id }}',name:{{ sel_client.name|tojson }},phone:{{ (sel_client.phone or '')|tojson }}});{% endif %}
 function dep(){var r=document.querySelector('input[name=dept]:checked')||document.querySelector('input[name=dept]');return r?r.value:''}
+var MAN={{ MANUAL_DEPTS|tojson }},LK={{ 'true' if locked else 'false' }};
+function lockP(){var ro=LK&&MAN.indexOf(dep())<0;document.querySelectorAll('#ses .pr').forEach(function(i){i.readOnly=ro;i.title=ro?'السعر تحدده المديرة':(MAN.indexOf(dep())>=0?'اكتب السعر حسب المنطقة':'')})}
 function flt(){var d=dep(),s=document.getElementById('srv');[].forEach.call(s.options,function(o){o.hidden=!!(o.dataset.dept&&d&&o.dataset.dept!=d)});
- if(s.selectedOptions[0]&&s.selectedOptions[0].hidden)s.value='';sp();busy()}
+ if(s.selectedOptions[0]&&s.selectedOptions[0].hidden)s.value='';sp();busy();lockP()}
 function sp(){var o=document.getElementById('srv').selectedOptions[0],p=o?o.dataset.p:'';document.querySelectorAll('#ses .pr').forEach(function(i){if(!i.dataset.t)i.value=p});
  var tt=document.getElementById('ttl');if(tt&&!tt.dataset.t)tt.value=o&&o.value?o.textContent.trim():'';tot()}
 function tot(){var s=0,rows=document.querySelectorAll('#ses tr.sr');rows.forEach(function(r,i){r.querySelector('.no').textContent=i+1;s+=parseFloat(r.querySelector('.pr').value)||0});
@@ -662,9 +664,9 @@ function addS(){var t=document.getElementById('ses'),rows=t.querySelectorAll('tr
  var tm=last?last.querySelector('select').value:'09:00',pr=last?last.querySelector('.pr').value:((document.getElementById('srv').selectedOptions[0]||{}).dataset||{}).p||'';
  var r=t.insertRow();r.className='sr';
  r.innerHTML='<td class="no"></td><td><input type="date" name="sd" value="'+d+'" required></td><td><select name="st">'+SL.map(function(s){return '<option'+(s==tm?' selected':'')+'>'+s+'</option>'}).join('')+'</select></td>'+
- '<td><input name="sp" class="pr" type="number" min="0" step="any" style="width:110px" value="'+pr+'" {{ "readonly" if locked }}></td><td><button type="button" class="btn red sm">×</button></td>';
+ '<td><input name="sp" class="pr" type="number" min="0" step="any" style="width:110px" value="'+pr+'"></td><td><button type="button" class="btn red sm">×</button></td>';
  r.querySelector('.pr').oninput=function(){this.dataset.t=1;tot()};r.querySelector('input[type=date]').onchange=function(){busy(r)};
- r.querySelector('button').onclick=function(){if(t.querySelectorAll('tr.sr').length>1){r.remove();tot()}};busy(r);tot()}
+ r.querySelector('button').onclick=function(){if(t.querySelectorAll('tr.sr').length>1){r.remove();tot()}};busy(r);tot();lockP()}
 function busy(row){var rows=row?[row]:document.querySelectorAll('#ses tr.sr');rows.forEach(function(r){var d=r.querySelector('input[type=date]').value,s=r.querySelector('select');if(!d)return;
  fetch('/api/slots?date='+d+'&branch='+BR+'&dept='+dep()).then(function(x){return x.json()}).then(function(b){[].forEach.call(s.options,function(o){var n=b[o.value];o.textContent=o.value+(n?' — محجوز ('+n+')':'');o.style.color=n?'#b3261e':''})})})}
 var tt=document.getElementById('ttl');if(tt)tt.oninput=function(){tt.dataset.t=1};
@@ -679,8 +681,8 @@ TEMPLATES["charge_new.html"] = r"""{% extends "base.html" %}{% from "macros.html
 <form method="post" class="row">
 {{ client_picker(sel_client) }}
 {% if cu.role in ('admin','reception') %}<label>القسم<select name="dept">{% for k in DEPTS if k in depts %}<option value="{{ k }}">{{ DEPTS[k] }}</option>{% endfor %}</select></label>{% endif %}
-<label>الخدمة<select name="service_id" onchange="var o=this.selectedOptions[0];if(o.dataset.p&&o.dataset.p!='0')document.getElementById('amt').value=o.dataset.p">
-<option value="">—</option>{% for s in services %}<option value="{{ s.id }}" data-p="{{ '%g'|format(s.price) }}">{{ s.name }}</option>{% endfor %}</select></label>
+<label>الخدمة<select name="service_id" onchange="var o=this.selectedOptions[0],a=document.getElementById('amt');if(o.dataset.p&&o.dataset.p!='0')a.value=o.dataset.p;{% if locked %}var m={{ MANUAL_DEPTS|tojson }}.indexOf(o.dataset.dept)>=0;a.readOnly=!m;if(m&&o.dataset.p=='0')a.value='';{% endif %}">
+<option value="">—</option>{% for s in services %}<option value="{{ s.id }}" data-p="{{ '%g'|format(s.price) }}" data-dept="{{ s.dept }}">{{ s.name }}</option>{% endfor %}</select></label>
 <label>البيان<input name="description"></label>
 <label>المبلغ ({{ cur }})<input name="amount" id="amt" {% if locked %}readonly title="السعر تحدده المديرة"{% endif %} required style="width:120px"></label>
 <button class="btn">إرسال للاستقبال</button></form></div>
@@ -729,8 +731,8 @@ TEMPLATES["payment_new.html"] = r"""{% extends "base.html" %}{% from "macros.htm
 <div class="card"><form method="post" class="row">
 {% if cu.role=='admin' %}<label>الفرع<select name="branch">{% for b in all_branches %}<option value="{{ b.id }}" {{ 'selected' if br==b.id }}>{{ b.name }}</option>{% endfor %}</select></label>{% endif %}
 {{ client_picker(sel_client) }}
-<label>الخدمة<select name="service_id" onchange="var o=this.selectedOptions[0];if(o.dataset.p&&o.dataset.p!='0')document.getElementById('amt').value=o.dataset.p">
-<option value="">— أخرى —</option>{% for s in services %}<option value="{{ s.id }}" data-p="{{ '%g'|format(s.price) }}">{{ s.name }} ({{ SERVICE_KINDS[s.kind] }})</option>{% endfor %}</select></label>
+<label>الخدمة<select name="service_id" onchange="var o=this.selectedOptions[0],a=document.getElementById('amt');if(o.dataset.p&&o.dataset.p!='0')a.value=o.dataset.p;{% if locked %}var m={{ MANUAL_DEPTS|tojson }}.indexOf(o.dataset.dept)>=0;a.readOnly=!m;if(m&&o.dataset.p=='0')a.value='';{% endif %}">
+<option value="">— أخرى —</option>{% for s in services %}<option value="{{ s.id }}" data-p="{{ '%g'|format(s.price) }}" data-dept="{{ s.dept }}">{{ s.name }} ({{ SERVICE_KINDS[s.kind] }})</option>{% endfor %}</select></label>
 <label>البيان<input name="description" placeholder="اختياري"></label>
 {% if locked %}<label>العدد<input name="qty" value="1" style="width:60px"></label>{% endif %}
 <label>المبلغ ({{ cur }})<input name="amount" id="amt" {% if locked %}readonly title="السعر تحدده المديرة"{% endif %} required style="width:120px"></label>
