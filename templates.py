@@ -2332,7 +2332,9 @@ TEMPLATES["devices.html"] = r"""{% extends "base.html" %}{% block body %}
 <p>نسخة البرنامج في هذا الحاسوب: <b dir="ltr">{{ version }}</b>. تتحدث الحواسيب الأخرى تلقائيًا إلى هذه النسخة عند تشغيلها أو بعد 5 دقائق دون استعمال.</p>
 <table><tr><th>الحاسوب</th><th>الفرع</th><th>المكان</th><th>آخر اتصال</th><th>النسخة</th><th>الحالة</th><th>كلمة سر جديدة</th><th></th></tr>
 {% for d in rows %}<tr{% if not d.active %} style="opacity:.55"{% endif %}>
-<td><b>{{ d.full_name }}</b><div class="mut">رقم {{ d.slot }}</div></td><td>{{ d.branch }}</td><td>{{ PLACES.get(d.role, d.role) }}</td>
+<td><b>{{ d.full_name }}</b><div class="mut">رقم {{ d.slot }}</div></td><td>{{ d.branch }}</td>
+<td><form method="post" style="display:flex;gap:4px;align-items:center"><input type="hidden" name="act" value="place"><input type="hidden" name="id" value="{{ d.id }}">
+<select name="role" onchange="if(confirm('تغيير مكان «{{ d.full_name }}»؟ يتغيّر ما يظهر فيه عند اتصاله.'))this.form.submit();else this.value='{{ d.role }}'">{% for k,v in PLACES.items() %}<option value="{{ k }}" {{ 'selected' if k==d.role }}>{{ v }}</option>{% endfor %}</select></form></td>
 <td>{% if d.last_seen %}{{ d.last_seen[:16] }}{% else %}<span class="mut">لم يتصل بعد</span>{% endif %}</td>
 <td dir="ltr">{% if d.app_version %}{{ d.app_version }}{% if d.app_version != version %} <span title="سيتحدث قريبًا">⏳</span>{% else %} ✅{% endif %}{% else %}<span class="mut">—</span>{% endif %}</td>
 <td>{% if not d.active %}<span style="color:#a12">⛔ موقوف</span>{% elif d.online %}<span style="color:#1a7a40;font-weight:bold">🟢 متصل الآن</span>{% elif d.last_seen %}<span style="color:#b06a00;font-weight:bold">🟠 غير متصل</span>{% else %}<span class="mut">⚪ لم يتصل بعد</span>{% endif %}

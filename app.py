@@ -6619,6 +6619,16 @@ def devices():
             nm = request.form.get("full_name", "").strip()
             if nm:
                 db.execute("UPDATE users SET full_name=? WHERE id=?", (nm, d["id"]))
+        elif d and act == "place":
+            role = request.form.get("role", "")
+            if role not in PLACES:
+                flash("مكان غير صحيح", "err")
+            elif role in ("laser", "beauty") and role not in branch_depts(d["branch_id"]):
+                flash("هذا المكان غير موجود في فرع هذا الحاسوب", "err")
+            elif role != d["role"]:
+                db.execute("UPDATE users SET role=? WHERE id=?", (role, d["id"]))
+                audit("تغيير مكان حاسوب", f"{d['full_name']}: {PLACES.get(d['role'], d['role'])} ← {PLACES[role]}")
+                flash(f"صار «{d['full_name']}»: {PLACES[role]}. يتغيّر ما يظهر فيه عند اتصاله (أعد فتح البرنامج فيه).", "ok")
         elif d and act == "code":
             code = new_pair_code(db, d["id"])
             flash(f"رمز الربط الجديد لـ «{d['full_name']}»: {code} (صالح يومين، لمرة واحدة)", "ok")
