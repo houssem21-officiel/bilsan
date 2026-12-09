@@ -752,7 +752,7 @@ TEMPLATES["pos.html"] = r"""{% extends "base.html" %}{% from "macros.html" impor
 <div class="card"><h2>السلة</h2>
 <table id="cart"><tr><th>المنتج</th><th>الكمية</th><th>السعر</th><th>المجموع</th><th></th></tr></table>
 <p style="font-size:20px">المجموع: <b id="total">0.00</b> {{ cur }}</p>
-<form method="post" onsubmit="document.getElementById('cartf').value=JSON.stringify(cart);if(!cart.length){alert('السلة فارغة');return false}">
+<form method="post" onsubmit="var c=window.cart||[];document.getElementById('cartf').value=JSON.stringify(c);if(!c.length){alert('السلة فارغة');return false}">
 <input type="hidden" name="branch" value="{{ br }}"><input type="hidden" name="cart" id="cartf">
 <div class="row">{{ client_picker(None) }}</div>
 <div class="row" style="margin-top:10px"><label>الدفع<select name="method">{% for k,v in METHODS.items() %}<option value="{{ k }}">{{ v }}</option>{% endfor %}</select></label>
