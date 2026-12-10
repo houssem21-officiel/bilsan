@@ -128,7 +128,8 @@ input,select,textarea{max-width:100%}input[style*="width"]{max-width:100%}
 {% if perm('reception_visits') %}<a href="{{ url_for('visit_new') }}" class="{{ 'on' if ep in ('visit_new','visits_list') }}">{{ ic('reception') }}استقبال زبون</a>{% endif %}
 {% if perm('collect') %}<a href="{{ url_for('reception') }}" class="{{ 'on' if ep in ('reception','receipt') }}">{{ ic('cash') }}{{ 'الاستقبال والتحصيل' if cu.role in ('admin','reception') else 'التحصيل' }}</a>
 {% elif room %}<a href="{{ url_for('charge_new') }}" class="{{ 'on' if ep=='charge_new' }}">{{ ic('send') }}إرسال مبلغ للاستقبال</a>{% endif %}
-{% if perm('pos') %}<a href="{{ url_for('pos') }}" class="{{ 'on' if ep=='pos' }}">{{ ic('cart') }}بيع المنتجات</a>{% endif %}
+{% if perm('pos') %}<a href="{{ url_for('pos') }}" class="{{ 'on' if ep=='pos' }}">{{ ic('cart') }}بيع المنتجات</a>
+<a href="{{ url_for('sales_today') }}" class="{{ 'on' if ep=='sales_today' }}">{{ ic('reports') }}مبيعات اليوم</a>{% endif %}
 <a href="{{ url_for('appointments') }}" class="{{ 'on' if ep in ('appointments','calendar') }}">{{ ic('calendar') }}المواعيد</a>
 <a href="{{ url_for('plans') }}" class="{{ 'on' if ep in ('plans','plan_new','plan_view') }}">{{ ic('plans') }}الحصص</a>
 <a href="{{ url_for('clients') }}" class="{{ 'on' if ep in ('clients','client_view','consent') }}">{{ ic('clients') }}الزبائن</a>
@@ -786,6 +787,21 @@ s.onkeydown=function(e){if(e.key=='Enter'){e.preventDefault();var v=s.value.trim
  if(p){add(p);s.value='';renderP('')}else if(v){qpShow(true,v)}}};
 renderP('');
 </script>{% endblock %}"""
+
+TEMPLATES["sales_today.html"] = r"""{% extends "base.html" %}{% block body %}
+<h1>{{ page_icon() }}مبيعات اليوم <span class="mut" style="font-size:18px">— {{ bname }} · {{ d|dmy }}</span></h1>
+{% if cu.role=='admin' %}<div class="card noprint"><form class="row"><label>اليوم<input type="date" name="d" value="{{ d }}"></label><button class="btn light">عرض</button></form></div>{% endif %}
+<div class="grid" style="margin-bottom:14px"><div class="stat"><div class="l">مجموع المبيعات</div><div class="n" style="color:#1d7a3a">{{ tt|money }} {{ cur }}</div></div>
+<div class="stat"><div class="l">عدد القطع المباعة</div><div class="n">{{ '%g'|format(tq) }}</div></div>
+<div class="stat"><div class="l">عدد عمليات البيع</div><div class="n">{{ nrec }}</div></div></div>
+<div class="card">{% if rows %}
+<table><tr><th>#</th><th>المادة</th><th>الكمية المباعة</th><th>سعر الوحدة</th><th>المجموع</th></tr>
+{% for r in rows %}<tr><td class="mut">{{ loop.index }}</td><td><b>{{ r.name }}</b>{% if r.category %}<div class="mut" style="font-size:12px">{{ r.category }}</div>{% endif %}</td>
+<td><b>{{ '%g'|format(r.qty) }}</b></td><td>{{ r.price|money }}</td><td><b>{{ r.total|money }}</b></td></tr>{% endfor %}
+<tr style="background:#f3ead9"><td></td><td><b>المجموع</b></td><td><b>{{ '%g'|format(tq) }}</b></td><td></td><td><b>{{ tt|money }} {{ cur }}</b></td></tr></table>
+<p class="noprint" style="margin-top:12px"><button class="btn light" onclick="window.print()">طباعة</button></p>
+{% else %}<p class="mut">لم يُبع أي منتج {{ 'اليوم' if d==today else 'في هذا اليوم' }}.</p>{% endif %}</div>
+{% endblock %}"""
 
 TEMPLATES["quick_product.html"] = r"""<div id="qp" class="card" style="display:none;border:2px dashed var(--gold,#e4ab74)">
 <h2>{{ ic('products') }}منتج جديد غير مسجّل</h2>
@@ -2368,6 +2384,7 @@ TEMPLATES["tiles.html"] = r"""<div class="tiles noprint">
 {% if perm('reception_visits') %}<a class="tile" href="{{ url_for('visit_new') }}">{{ ic('reception') }}استقبال زبون</a>{% endif %}
 {% if perm('collect') %}<a class="tile" href="{{ url_for('reception') }}">{{ ic('cash') }}التحصيل</a>{% endif %}
 {% if perm('pos') %}<a class="tile" href="{{ url_for('pos') }}">{{ ic('cart') }}بيع المنتجات</a>{% endif %}
+{% if perm('pos') %}<a class="tile" href="{{ url_for('sales_today') }}">{{ ic('reports') }}مبيعات اليوم</a>{% endif %}
 <a class="tile" href="{{ url_for('appointments') }}">{{ ic('calendar') }}المواعيد</a>
 <a class="tile" href="{{ url_for('clients') }}">{{ ic('clients') }}الزبائن</a>
 <a class="tile" href="{{ url_for('plans') }}">{{ ic('plans') }}الحصص</a>

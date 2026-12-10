@@ -2237,6 +2237,37 @@ def pos():
     return render_template("pos.html", prods=[dict(p, ic=icons.item_icon(p["name"], "product")) for p in prods], br=br)
 
 
+@app.route("/sales/today")
+@login_required()
+def sales_today():
+    """مبيعات المنتجات لليوم: الكمية المباعة من كل منتج، وسعرها، والمجموع."""
+    u = current_user()
+    if not has_perm("pos"):
+        abort(403)
+    db = get_db()
+    today = center_today().isoformat()
+    if u["role"] == "admin":
+        d = request.args.get("d") or today
+        br = scope_branch()
+    else:
+        d, br = today, u["branch_id"]
+    q = """SELECT pr.name, pr.category, si.unit_price AS price, SUM(si.qty) AS qty, SUM(si.qty*si.unit_price) AS total,
+                  COUNT(DISTINCT p.id) AS receipts
+           FROM sale_items si JOIN payments p ON p.id=si.payment_id JOIN products pr ON pr.id=si.product_id
+           WHERE substr(p.created_at,1,10)=? AND COALESCE(p.cancelled,0)=0"""
+    a = [d]
+    if br:
+        q += " AND p.branch_id=?"
+        a.append(br)
+    rows = db.execute(q + " GROUP BY si.product_id, si.unit_price ORDER BY pr.name", a).fetchall()
+    tq = sum(r["qty"] for r in rows)
+    tt = sum(r["total"] for r in rows)
+    qn = "SELECT COUNT(*) FROM payments WHERE kind='product' AND substr(created_at,1,10)=? AND COALESCE(cancelled,0)=0"
+    nrec = db.execute(qn + (" AND branch_id=?" if br else ""), a).fetchone()[0]
+    bname = db.execute("SELECT name FROM branches WHERE id=?", (br,)).fetchone()[0] if br else "كل الفروع"
+    return render_template("sales_today.html", rows=rows, tq=tq, tt=tt, nrec=nrec, d=d, today=today, bname=bname)
+
+
 # ---------------------------------------------------------------- الصندوق المركزي
 def cash_query(args):
     d1 = args.get("from") or center_today().isoformat()
@@ -6809,6 +6840,7 @@ import icons  # noqa: E402
 
 # صفحة → رمزها (يظهر في عنوان كل صفحة)
 PAGE_ICONS = {
+    "sales_today": "reports",
     "dashboard": "home", "branch_view": "branch", "visit_queue": "queue", "visit_view": "visits",
     "visit_new": "reception", "visits_list": "visits", "reception": "cash", "receipt": "invoice",
     "charge_new": "send", "pos": "cart", "appointments": "calendar", "calendar": "rooms",
