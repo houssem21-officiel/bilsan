@@ -200,6 +200,7 @@ DEFAULT_SETTINGS = {
     "backup_dir2": "",
     "backup_every_hours": "6",
     "staff_can_edit_prices": "0",
+    "reception_can_edit_prices": "1",
     "staff_direct_cancel": "1",
     "cert_en_center": "BAYLASSAN CENTER",
     "cert_en_signer_title": "TRAINING INSTRUCTOR / BAYLASSAN CEO",
@@ -543,6 +544,8 @@ def price_locked(u=None, dept=None):
     u = u or current_user()
     if dept and dept in manual_depts():
         return False
+    if u and u["role"] == "reception" and setting("reception_can_edit_prices") == "1":
+        return False  # مكتب الاستقبال يغيّر السعر يدويًا مباشرة
     return bool(u) and u["role"] != "admin" and setting("staff_can_edit_prices") != "1"
 
 
@@ -6112,7 +6115,7 @@ def settings():
                 continue
             elif k in ("backup_dir", "backup_dir2", "backup_every_hours"):
                 continue  # من صفحة النسخ الاحتياطي
-            elif k in ("staff_can_edit_prices", "staff_direct_cancel"):
+            elif k in ("staff_can_edit_prices", "staff_direct_cancel", "reception_can_edit_prices"):
                 v = "1" if request.form.get(k) else "0"
             elif k == "director_branch":
                 v = request.form.get(k, "") if request.form.get(k, "").isdigit() else ""

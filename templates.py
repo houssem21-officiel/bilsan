@@ -1173,7 +1173,8 @@ TEMPLATES["settings.html"] = r"""{% extends "base.html" %}{% block body %}
 <p><label>النص (كل سطر بند)<textarea name="consent_body" rows="9">{{ s.consent_body }}</textarea></label></p>
 <p class="mut">المتغيرات: {name} الاسم، {procedure} الإجراء، {center} المركز، {birth_date}، {phone}، {date}.</p></div>
 <div class="card"><h2>الأسعار</h2>
-<p><label><input type="checkbox" name="staff_can_edit_prices" value="1" {{ 'checked' if s.staff_can_edit_prices=='1' }}> السماح للعمال (الاستقبال والأقسام) بتغيير السعر عند التحصيل</label></p>
+<p><label><input type="checkbox" name="reception_can_edit_prices" value="1" {{ 'checked' if s.reception_can_edit_prices=='1' }}> مكتب الاستقبال يغيّر الأسعار يدويًا مباشرة (البيع، التحصيل، المواعيد، الحصص)</label></p>
+<p><label><input type="checkbox" name="staff_can_edit_prices" value="1" {{ 'checked' if s.staff_can_edit_prices=='1' }}> السماح للأقسام الأخرى أيضًا (التجميل، غرفة المديرة...) بتغيير السعر</label></p>
 <p><label><input type="checkbox" name="staff_direct_cancel" value="1" {{ 'checked' if s.staff_direct_cancel!='0' }}> السماح للاستقبال بتصحيح أو إلغاء عمليات <b>اليوم</b> مباشرة (تظهر لكِ في الصفحة الرئيسية وفي سجل العمليات). عمليات الأمس تحتاج موافقتك دائمًا.</label></p>
 <p class="mut">إذا لم يُفعَّل: الأسعار تُعدَّل من المديرة فقط في «الخدمات والأسعار» و«المنتجات»، والعمال يستعملونها كما هي.</p></div>
 <div class="card"><h2>المديرة</h2><div class="row"><label>فرع المديرة<select name="director_branch"><option value="">—</option>{% for b in all_branches %}<option value="{{ b.id }}" {{ 'selected' if s.director_branch==b.id|string }}>{{ b.name }}</option>{% endfor %}</select></label></div></div>

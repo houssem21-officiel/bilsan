@@ -6,7 +6,7 @@
   #define Variant "Setup"
 #endif
 #ifndef AppVer
-  #define AppVer "24.3"
+  #define AppVer "24.4"
 #endif
 #ifndef CfgDir
   #define CfgDir "..\build\cfg\" + Variant
